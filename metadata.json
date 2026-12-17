@@ -1,0 +1,6 @@
+{
+  "name": "FCUB Strangers",
+  "description": "Anonymous 1-on-1 text-only stranger chat web app for university students with smart faculty matching, server-side privacy filtering, and chat image export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

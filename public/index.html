@@ -1,0 +1,1255 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>FCUB Strangers</title>
+  <meta
+    name="description"
+    content="Anonymous 1-on-1 text-only stranger chat for university students. Smart faculty matching, no login, server-side privacy filter, and image export."
+  />
+
+  <!-- Fonts: Plus Jakarta Sans (Latin) + Hind Siliguri (Bangla) + JetBrains Mono (tabular counters) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=JetBrains+Mono:wght@500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', '"Hind Siliguri"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Initialize saved theme before paint to prevent flash of wrong theme -->
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('fcub_theme');
+        var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        if (saved === 'dark' || (!saved && prefersDark)) {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (_) {}
+    })();
+  </script>
+
+  <!-- html2canvas CDN for exporting chat bubbles as a PNG image -->
+  <script
+    src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"
+    defer
+  ></script>
+
+  <style>
+    /* Minimal helper rules for smooth scrollbars, typing bounce, and reduced motion */
+    html, body {
+      height: 100%;
+    }
+    .chat-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .chat-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .chat-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 9999px;
+    }
+    @keyframes typingDot {
+      0%, 80%, 100% {
+        transform: translateY(0);
+        opacity: 0.45;
+      }
+      40% {
+        transform: translateY(-4px);
+        opacity: 1;
+      }
+    }
+    .typing-dot {
+      animation: typingDot 1.2s infinite ease-in-out;
+    }
+    .typing-dot:nth-child(2) {
+      animation-delay: 0.16s;
+    }
+    .typing-dot:nth-child(3) {
+      animation-delay: 0.32s;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .typing-dot {
+        animation: none;
+        opacity: 0.8;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-teal-600 selection:text-white transition-colors duration-200">
+  <!-- Main Application Shell (100dvh keeps mobile keyboard layout stable) -->
+  <div class="h-[100dvh] flex flex-col max-w-5xl mx-auto bg-white dark:bg-slate-900 sm:border-x border-slate-200 dark:border-slate-800 shadow-sm">
+
+    <!-- Top Navigation / Status Header -->
+    <header class="shrink-0 h-14 px-4 sm:px-6 flex items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md z-20">
+      <!-- Brand Wordmark -->
+      <div class="flex items-center gap-3 min-w-0">
+        <span class="text-lg font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0">
+          FCUB Strangers
+        </span>
+      </div>
+
+      <!-- Live Online Counter + Utility Controls -->
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <!-- Live Socket.io Online Counter -->
+        <div
+          id="onlineCounterWrap"
+          class="flex items-center gap-2 px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0"
+          aria-live="polite"
+        >
+          <span class="inline-block w-2 h-2 rounded-full bg-teal-600 dark:bg-teal-400" aria-hidden="true"></span>
+          <span id="onlineCountText" class="font-mono tabular-nums">0 online</span>
+        </div>
+
+        <!-- Bangla / English UI Language Toggle -->
+        <button
+          id="langToggleBtn"
+          type="button"
+          class="min-h-[40px] min-w-[44px] px-2.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+          title="Switch UI Language (English / বাংলা)"
+          aria-label="Switch UI Language"
+        >
+          বাং
+        </button>
+
+        <!-- Sound Notification Toggle -->
+        <button
+          id="soundToggleBtn"
+          type="button"
+          class="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+          title="Toggle message sound alert"
+          aria-label="Toggle message sound alert"
+          aria-pressed="true"
+        >
+          <!-- Sound On Icon -->
+          <svg id="soundOnIcon" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+          </svg>
+          <!-- Sound Off Icon -->
+          <svg id="soundOffIcon" class="w-5 h-5 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+          </svg>
+        </button>
+
+        <!-- Dark / Light Theme Toggle -->
+        <button
+          id="themeToggleBtn"
+          type="button"
+          class="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+          title="Toggle dark or light mode"
+          aria-label="Toggle dark or light mode"
+        >
+          <!-- Moon Icon (shown in light mode) -->
+          <svg id="moonIcon" class="w-5 h-5 block dark:hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+          </svg>
+          <!-- Sun Icon (shown in dark mode) -->
+          <svg id="sunIcon" class="w-5 h-5 hidden dark:block" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- =================================================================== -->
+    <!-- VIEW 1: LOBBY / SMART MATCHING VIEW                                 -->
+    <!-- =================================================================== -->
+    <main id="lobbyView" class="flex-1 overflow-y-auto px-4 py-6 sm:px-8 sm:py-10">
+      <div class="max-w-3xl mx-auto space-y-8">
+        <!-- Hero Intro -->
+        <section class="space-y-3">
+          <p class="text-xs font-medium text-teal-700 dark:text-teal-400" data-i18n="heroKicker">
+            University Campus Text Chat · Anonymous &amp; Ephemeral
+          </p>
+          <h1
+            class="text-2xl sm:text-4xl font-bold tracking-tight text-slate-900 dark:text-white leading-tight"
+            style="text-wrap: balance;"
+            data-i18n="heroTitle"
+          >
+            Talk 1-on-1 with fellow students without accounts or history.
+          </h1>
+          <p class="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl" data-i18n="heroDesc">
+            Click Start Chat to get paired with another online student right away. Everything stays in memory and vanishes as soon as you leave.
+          </p>
+        </section>
+
+        <!-- Primary Start Chat Action -->
+        <section class="p-5 sm:p-6 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <button
+            id="startChatBtn"
+            type="button"
+            class="w-full sm:w-auto min-h-[48px] px-7 py-3 rounded-xl bg-teal-700 hover:bg-teal-800 active:scale-[0.99] dark:bg-teal-600 dark:hover:bg-teal-500 text-white font-semibold text-sm sm:text-base transition-all whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-teal-600 disabled:opacity-50 disabled:cursor-not-allowed"
+            data-i18n="startChatBtn"
+          >
+            Start Chat
+          </button>
+          <p id="connectionWarn" class="text-xs text-slate-500 dark:text-slate-400" data-i18n="zeroStorageNote">
+            No login · No chat database · Bangla &amp; English supported
+          </p>
+        </section>
+
+        <!-- Ground Rules & Built-in Safety -->
+        <section class="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-2 border-t border-slate-200 dark:border-slate-800">
+          <div class="space-y-1.5">
+            <h2 class="text-sm font-semibold text-slate-900 dark:text-slate-100" data-i18n="rule1Title">
+              Zero Permanent Storage
+            </h2>
+            <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed" data-i18n="rule1Desc">
+              Chats exist strictly in server memory during your session. Closing or skipping clears the room immediately.
+            </p>
+          </div>
+          <div class="space-y-1.5">
+            <h2 class="text-sm font-semibold text-slate-900 dark:text-slate-100" data-i18n="rule2Title">
+              Automatic Privacy Filter
+            </h2>
+            <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed" data-i18n="rule2Desc">
+              BD phone numbers (English or বাংলা digits), links, email addresses, and abusive words are automatically masked with ***.
+            </p>
+          </div>
+          <div class="space-y-1.5">
+            <h2 class="text-sm font-semibold text-slate-900 dark:text-slate-100" data-i18n="rule3Title">
+              Skip, Report &amp; Save
+            </h2>
+            <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed" data-i18n="rule3Desc">
+              Skip to a new student anytime, report &amp; block bad behavior, or export memorable chats as a watermarked PNG.
+            </p>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- =================================================================== -->
+    <!-- VIEW 2: WAITING / MATCHING QUEUE VIEW                               -->
+    <!-- =================================================================== -->
+    <section id="waitingView" class="hidden flex-1 flex items-center justify-center px-4 py-8">
+      <div class="max-w-md w-full text-center space-y-6 p-6 sm:p-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60">
+        <!-- Minimal Searching Spinner -->
+        <div class="mx-auto w-12 h-12 rounded-full border-2 border-slate-200 dark:border-slate-700 border-t-teal-600 dark:border-t-teal-400 animate-spin" aria-hidden="true"></div>
+
+        <div class="space-y-2">
+          <h2 class="text-lg sm:text-xl font-bold text-slate-900 dark:text-white" data-i18n="searchingTitle">
+            Looking for a fellow student...
+          </h2>
+          <p class="text-sm text-slate-600 dark:text-slate-400" data-i18n="searchingSub">
+            Connecting you to the next available stranger.
+          </p>
+        </div>
+
+        <button
+          id="cancelQueueBtn"
+          type="button"
+          class="min-h-[44px] px-6 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+          data-i18n="cancelBtn"
+        >
+          Cancel
+        </button>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- VIEW 3: ACTIVE 1-ON-1 CHAT VIEW                                     -->
+    <!-- =================================================================== -->
+    <section id="chatView" class="hidden flex-1 flex flex-col min-h-0">
+      <!-- Chat Context Sub-bar -->
+      <div class="shrink-0 px-3 sm:px-6 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 flex items-center justify-between gap-2">
+        <!-- Partner Info -->
+        <div class="flex items-center gap-2 min-w-0 text-xs sm:text-sm">
+          <span id="chatStatusDot" class="w-2 h-2 rounded-full bg-teal-600 dark:bg-teal-400 shrink-0" aria-hidden="true"></span>
+          <span id="chatStatusLabel" class="font-semibold text-slate-900 dark:text-slate-100 truncate">
+            Stranger
+          </span>
+        </div>
+
+        <!-- Chat Utility Actions: Save PNG, Report, Next / Skip -->
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <!-- Export Chat as Image -->
+          <button
+            id="saveImageBtn"
+            type="button"
+            class="min-h-[40px] px-2.5 sm:px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+            title="Save chat bubbles as PNG image"
+          >
+            <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            <span class="hidden sm:inline" data-i18n="saveImgBtn">Save Image</span>
+            <span class="sm:hidden" data-i18n="saveImgShort">Save</span>
+          </button>
+
+          <!-- Report & Block -->
+          <button
+            id="reportBtn"
+            type="button"
+            class="min-h-[40px] px-2.5 sm:px-3 rounded-lg border border-rose-200 dark:border-rose-900/60 bg-white dark:bg-slate-900 text-xs font-medium text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-40 disabled:cursor-not-allowed"
+            title="Report and block this user"
+          >
+            <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M5.07 19h13.86c1.54 0 2.5-1.67 1.73-3L13.73 4c-.77-1.33-2.69-1.33-3.46 0L3.34 16c-.77 1.33.19 3 1.73 3z" />
+            </svg>
+            <span data-i18n="reportBtn">Report</span>
+          </button>
+
+          <!-- Next / Skip -->
+          <button
+            id="nextBtn"
+            type="button"
+            class="min-h-[40px] px-3 sm:px-4 rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+            data-i18n="nextBtn"
+          >
+            Next / Skip
+          </button>
+        </div>
+      </div>
+
+      <!-- Scrollable Chat Bubble Area (target for html2canvas export) -->
+      <div
+        id="chatMessages"
+        class="chat-scroll flex-1 overflow-y-auto px-3 sm:px-6 py-4 space-y-3 bg-white dark:bg-slate-900"
+        aria-live="polite"
+      ></div>
+
+      <!-- Typing Indicator Row -->
+      <div id="typingRow" class="hidden shrink-0 px-4 sm:px-6 py-1.5 bg-white dark:bg-slate-900">
+        <div class="inline-flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+          <span class="inline-flex items-center gap-1" aria-hidden="true">
+            <span class="typing-dot w-1.5 h-1.5 rounded-full bg-teal-600 dark:bg-teal-400"></span>
+            <span class="typing-dot w-1.5 h-1.5 rounded-full bg-teal-600 dark:bg-teal-400"></span>
+            <span class="typing-dot w-1.5 h-1.5 rounded-full bg-teal-600 dark:bg-teal-400"></span>
+          </span>
+          <span data-i18n="typingText">Stranger is typing...</span>
+        </div>
+      </div>
+
+      <!-- Ended / Disconnected Quick Action Banner (replaces composer when chat ends) -->
+      <div
+        id="chatEndedBar"
+        class="hidden shrink-0 px-4 sm:px-6 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/80 flex flex-col sm:flex-row items-center justify-between gap-3"
+      >
+        <p id="chatEndedSummary" class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 text-center sm:text-left">
+          Chat ended. Ready to meet another student?
+        </p>
+        <div class="flex items-center gap-2.5 w-full sm:w-auto">
+          <button
+            id="backToLobbyBtn"
+            type="button"
+            class="flex-1 sm:flex-initial min-h-[44px] px-4 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+            data-i18n="backLobbyBtn"
+          >
+            Back to Home
+          </button>
+          <button
+            id="findNewBtn"
+            type="button"
+            class="flex-1 sm:flex-initial min-h-[44px] px-5 rounded-xl bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-sm font-semibold transition-colors whitespace-nowrap"
+            data-i18n="findNewBtn"
+          >
+            Find New Stranger
+          </button>
+        </div>
+      </div>
+
+      <!-- Active Message Composer (Thumb-zone bottom bar) -->
+      <form
+        id="chatForm"
+        class="shrink-0 px-3 sm:px-6 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-end gap-2"
+        autocomplete="off"
+      >
+        <button
+          id="stopChatBtn"
+          type="button"
+          class="min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+          title="End chat and return to lobby"
+          data-i18n="leaveBtn"
+        >
+          Stop
+        </button>
+
+        <div class="flex-1 relative">
+          <textarea
+            id="messageInput"
+            rows="1"
+            maxlength="1000"
+            placeholder="Write a message in Bangla or English..."
+            class="w-full min-h-[44px] max-h-32 px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm sm:text-base text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 resize-none focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent leading-snug"
+          ></textarea>
+        </div>
+
+        <button
+          id="sendBtn"
+          type="submit"
+          class="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-sm font-semibold transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 disabled:opacity-45"
+          aria-label="Send message"
+        >
+          <span class="hidden sm:inline" data-i18n="sendBtn">Send</span>
+          <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M12 5l7 7-7 7" />
+          </svg>
+        </button>
+      </form>
+    </section>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- REPORT & BLOCK CONFIRMATION MODAL                                     -->
+  <!-- ===================================================================== -->
+  <div
+    id="reportModal"
+    class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-sm p-0 sm:p-4"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="reportModalTitle"
+  >
+    <div class="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-4 shadow-xl">
+      <div class="space-y-1">
+        <h3 id="reportModalTitle" class="text-base sm:text-lg font-bold text-slate-900 dark:text-white" data-i18n="reportModalTitle">
+          Report &amp; Block Stranger
+        </h3>
+        <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400" data-i18n="reportModalDesc">
+          This immediately disconnects the chat, blocks this session from matching with you again, and submits the last 20 messages temporarily for review.
+        </p>
+      </div>
+
+      <div class="space-y-2">
+        <label for="reportReasonSelect" class="block text-xs font-semibold text-slate-700 dark:text-slate-300" data-i18n="reportReasonLabel">
+          Reason
+        </label>
+        <select
+          id="reportReasonSelect"
+          class="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-600"
+        >
+          <option value="Harassment or abusive language">Harassment or abusive language</option>
+          <option value="Spam or unwanted links">Spam or unwanted links</option>
+          <option value="Asking for personal contact info">Asking for personal contact info</option>
+          <option value="Inappropriate content">Inappropriate content</option>
+        </select>
+      </div>
+
+      <div class="flex items-center justify-end gap-2.5 pt-2">
+        <button
+          id="cancelReportBtn"
+          type="button"
+          class="min-h-[44px] px-4 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+          data-i18n="cancelBtn"
+        >
+          Cancel
+        </button>
+        <button
+          id="confirmReportBtn"
+          type="button"
+          class="min-h-[44px] px-5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold transition-colors"
+          data-i18n="confirmReportBtn"
+        >
+          Report &amp; Disconnect
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast feedback banner -->
+  <div
+    id="toastBanner"
+    class="pointer-events-none fixed bottom-20 left-1/2 -translate-x-1/2 z-50 opacity-0 transition-opacity duration-200 px-4 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-medium shadow-lg whitespace-nowrap"
+    role="status"
+    aria-live="polite"
+  ></div>
+
+  <!-- Socket.io client library served automatically by Express + Socket.io backend -->
+  <script src="/socket.io/socket.io.js"></script>
+
+  <!-- Frontend Application Logic (Vanilla JS) -->
+  <script>
+    (function () {
+      'use strict';
+
+      // ---------------------------------------------------------------------
+      // Bilingual Dictionary (English + Bangla)
+      // ---------------------------------------------------------------------
+      const I18N = {
+        en: {
+          onlineSuffix: 'online',
+          langToggle: 'বাং',
+          heroKicker: 'University Campus Text Chat · Anonymous & Ephemeral',
+          heroTitle: 'Talk 1-on-1 with fellow students without accounts or history.',
+          heroDesc:
+            'Click Start Chat to get paired with another online student right away. Everything stays in memory and vanishes as soon as you leave.',
+          startChatBtn: 'Start Chat',
+          zeroStorageNote: 'No login · No chat database · Bangla & English supported',
+          rule1Title: 'Zero Permanent Storage',
+          rule1Desc:
+            'Chats exist strictly in server memory during your session. Closing or skipping clears the room immediately.',
+          rule2Title: 'Automatic Privacy Filter',
+          rule2Desc:
+            'BD phone numbers (English or বাংলা digits), links, email addresses, and abusive words are automatically masked with ***.',
+          rule3Title: 'Skip, Report & Save',
+          rule3Desc:
+            'Skip to a new student anytime, report & block bad behavior, or export memorable chats as a watermarked PNG.',
+          searchingTitle: 'Looking for a fellow student...',
+          searchingSub: 'Connecting you to the next available stranger.',
+          cancelBtn: 'Cancel',
+          saveImgBtn: 'Save Image',
+          saveImgShort: 'Save',
+          reportBtn: 'Report',
+          nextBtn: 'Next / Skip',
+          typingText: 'Stranger is typing...',
+          backLobbyBtn: 'Back to Home',
+          findNewBtn: 'Find New Stranger',
+          leaveBtn: 'Stop',
+          sendBtn: 'Send',
+          inputPlaceholder: 'Write a message in Bangla or English...',
+          reportModalTitle: 'Report & Block Stranger',
+          reportModalDesc:
+            'This immediately disconnects the chat, blocks this session from matching with you again, and submits the last 20 messages temporarily for review.',
+          reportReasonLabel: 'Reason',
+          confirmReportBtn: 'Report & Disconnect',
+          strangerLabel: 'Stranger',
+          disconnectedLabel: 'Disconnected',
+          youLabel: 'You',
+          matchedSysMsg:
+            'Connected with a student. Privacy filter is active — phone numbers, links, emails & abuse are masked.',
+          partnerLeftSysMsg: 'Stranger left the chat.',
+          partnerDisconnectedSysMsg: 'Stranger disconnected.',
+          selfLeftSysMsg: 'You ended the chat.',
+          selfSkippedSysMsg: 'You skipped to a new match.',
+          reportedSysMsg:
+            'Chat reported and user blocked for this session. Reference ID: {id}',
+          endedPrompt: 'Chat ended. Ready to meet another student?',
+          maskedHint: 'Sensitive info or profanity masked by privacy filter',
+          emptyExportToast: 'Send or receive a message before saving an image.',
+          savedToast: 'Chat exported as PNG with FCUB Strangers watermark.',
+          exportErrorToast: 'Could not export image. Please try again.',
+          reconnectingToast: 'Reconnecting to chat server...',
+        },
+        bn: {
+          onlineSuffix: 'অনলাইন',
+          langToggle: 'EN',
+          heroKicker: 'বিশ্ববিদ্যালয় শিক্ষার্থীদের চ্যাট · সম্পূর্ণ বেনামী',
+          heroTitle: 'কোনো অ্যাকাউন্ট বা হিস্টোরি ছাড়াই সহপাঠীদের সাথে ১-অন-১ কথা বলুন।',
+          heroDesc:
+            'অন্য একজন অনলাইন শিক্ষার্থীর সাথে যুক্ত হতে নিচে চ্যাট শুরু করুন। সব চ্যাট শুধু মেমোরিতে থাকে এবং চ্যাট শেষ হলেই মুছে যায়।',
+          startChatBtn: 'চ্যাট শুরু করুন',
+          zeroStorageNote: 'লগইন নেই · কোনো ডেটাবেজ নেই · বাংলা ও ইংরেজি সাপোর্টেড',
+          rule1Title: 'কোনো স্থায়ী সংরক্ষণ নেই',
+          rule1Desc:
+            'সব চ্যাট কেবল সার্ভারের মেমোরিতে থাকে। ট্যাব বন্ধ করলে বা স্কিপ করলে সাথে সাথে সব মুছে যায়।',
+          rule2Title: 'স্বয়ংক্রিয় প্রাইভেসি ফিল্টার',
+          rule2Desc:
+            'বাংলাদেশি ফোন নম্বর (ইংরেজি বা বাংলা সংখ্যা), লিংক, ইমেইল এবং অশ্লীল শব্দ স্বয়ংক্রিয়ভাবে *** হয়ে যাবে।',
+          rule3Title: 'স্কিপ, রিপোর্ট ও সেভ',
+          rule3Desc:
+            'যেকোনো সময় নতুন সঙ্গী খুঁজুন, অপ্রীতিকর ব্যবহার রিপোর্ট ও ব্লক করুন, অথবা চ্যাট PNG ছবি হিসেবে সেভ করুন।',
+          searchingTitle: 'নতুন একজন শিক্ষার্থী খোঁজা হচ্ছে...',
+          searchingSub: 'উপলব্ধ অপরিচিত শিক্ষার্থীর সাথে সংযুক্ত করা হচ্ছে।',
+          cancelBtn: 'বাতিল করুন',
+          saveImgBtn: 'ছবি সেভ',
+          saveImgShort: 'সেভ',
+          reportBtn: 'রিপোর্ট',
+          nextBtn: 'পরবর্তী / স্কিপ',
+          typingText: 'অপরিচিত ব্যক্তি লিখছেন...',
+          backLobbyBtn: 'হোমে ফিরে যান',
+          findNewBtn: 'নতুন সঙ্গী খুঁজুন',
+          leaveBtn: 'থামুন',
+          sendBtn: 'পাঠান',
+          inputPlaceholder: 'বাংলা বা ইংরেজিতে মেসেজ লিখুন...',
+          reportModalTitle: 'রিপোর্ট ও ব্লক করুন',
+          reportModalDesc:
+            'এটি সাথে সাথে চ্যাট বিচ্ছিন্ন করবে, এই সেশনে আর ম্যাচ হতে দেবে না এবং পর্যালোচনার জন্য শেষ ২০টি মেসেজ অস্থায়ীভাবে জমা রাখবে।',
+          reportReasonLabel: 'কারণ',
+          confirmReportBtn: 'রিপোর্ট ও ডিসকানেক্ট',
+          strangerLabel: 'অপরিচিত',
+          disconnectedLabel: 'বিচ্ছিন্ন',
+          youLabel: 'আপনি',
+          matchedSysMsg:
+            'একজন শিক্ষার্থীর সাথে যুক্ত হয়েছেন। প্রাইভেসি ফিল্টার চালু আছে — নম্বর, লিংক, ইমেইল ও গালি মাস্ক করা হবে।',
+          partnerLeftSysMsg: 'অপরিচিত ব্যক্তি চ্যাট ছেড়ে চলে গেছেন।',
+          partnerDisconnectedSysMsg: 'অপরিচিত ব্যক্তির সংযোগ বিচ্ছিন্ন হয়েছে।',
+          selfLeftSysMsg: 'আপনি চ্যাট শেষ করেছেন।',
+          selfSkippedSysMsg: 'আপনি পরবর্তী সঙ্গীর জন্য স্কিপ করেছেন।',
+          reportedSysMsg:
+            'রিপোর্ট সম্পন্ন হয়েছে এবং ব্যবহারকারীকে ব্লক করা হয়েছে। রেফারেন্স: {id}',
+          endedPrompt: 'চ্যাট শেষ হয়েছে। নতুন কারো সাথে কথা বলতে চান?',
+          maskedHint: 'প্রাইভেসি ফিল্টার দ্বারা সংবেদনশীল তথ্য বা শব্দ মাস্ক করা হয়েছে',
+          emptyExportToast: 'ছবি সেভ করার আগে অন্তত একটি মেসেজ থাকতে হবে।',
+          savedToast: 'FCUB Strangers ওয়াটারমার্কসহ PNG সেভ হয়েছে।',
+          exportErrorToast: 'ছবি এক্সপোর্ট করা যায়নি। আবার চেষ্টা করুন।',
+          reconnectingToast: 'সার্ভারের সাথে পুনরায় সংযোগ হচ্ছে...',
+        },
+      };
+
+      // ---------------------------------------------------------------------
+      // State
+      // ---------------------------------------------------------------------
+      const state = {
+        lang: localStorage.getItem('fcub_lang') === 'bn' ? 'bn' : 'en',
+        soundEnabled: localStorage.getItem('fcub_sound') !== 'false',
+        view: 'lobby', // 'lobby' | 'waiting' | 'chat'
+        chatActive: false,
+        onlineCount: 0,
+        unreadCount: 0,
+        messages: [], // Current room's rendered message objects (for clean image export)
+        isTypingLocal: false,
+        typingEmitTimer: null,
+        partnerTypingTimer: null,
+        titleBlinkTimer: null,
+        audioCtx: null,
+      };
+
+      // Ephemeral per-tab client ID for session blocklist (never persisted to DB)
+      let clientId = sessionStorage.getItem('fcub_client_id');
+      if (!clientId) {
+        clientId =
+          (window.crypto && crypto.randomUUID && crypto.randomUUID()) ||
+          'tab_' + Math.random().toString(36).slice(2, 14);
+        sessionStorage.setItem('fcub_client_id', clientId);
+      }
+
+      // ---------------------------------------------------------------------
+      // DOM References
+      // ---------------------------------------------------------------------
+      const el = {
+        lobbyView: document.getElementById('lobbyView'),
+        waitingView: document.getElementById('waitingView'),
+        chatView: document.getElementById('chatView'),
+        onlineCountText: document.getElementById('onlineCountText'),
+        langToggleBtn: document.getElementById('langToggleBtn'),
+        soundToggleBtn: document.getElementById('soundToggleBtn'),
+        soundOnIcon: document.getElementById('soundOnIcon'),
+        soundOffIcon: document.getElementById('soundOffIcon'),
+        themeToggleBtn: document.getElementById('themeToggleBtn'),
+        startChatBtn: document.getElementById('startChatBtn'),
+        cancelQueueBtn: document.getElementById('cancelQueueBtn'),
+        chatStatusDot: document.getElementById('chatStatusDot'),
+        chatStatusLabel: document.getElementById('chatStatusLabel'),
+        saveImageBtn: document.getElementById('saveImageBtn'),
+        reportBtn: document.getElementById('reportBtn'),
+        nextBtn: document.getElementById('nextBtn'),
+        chatMessages: document.getElementById('chatMessages'),
+        typingRow: document.getElementById('typingRow'),
+        chatEndedBar: document.getElementById('chatEndedBar'),
+        chatEndedSummary: document.getElementById('chatEndedSummary'),
+        backToLobbyBtn: document.getElementById('backToLobbyBtn'),
+        findNewBtn: document.getElementById('findNewBtn'),
+        chatForm: document.getElementById('chatForm'),
+        stopChatBtn: document.getElementById('stopChatBtn'),
+        messageInput: document.getElementById('messageInput'),
+        sendBtn: document.getElementById('sendBtn'),
+        reportModal: document.getElementById('reportModal'),
+        reportReasonSelect: document.getElementById('reportReasonSelect'),
+        cancelReportBtn: document.getElementById('cancelReportBtn'),
+        confirmReportBtn: document.getElementById('confirmReportBtn'),
+        toastBanner: document.getElementById('toastBanner'),
+      };
+
+      // ---------------------------------------------------------------------
+      // Socket.io Connection
+      // ---------------------------------------------------------------------
+      const socket = io({
+        auth: { clientId },
+        reconnection: true,
+        reconnectionDelay: 800,
+      });
+
+      // ---------------------------------------------------------------------
+      // Helpers: Translation, Theme, Sound, Title Alert, Toast
+      // ---------------------------------------------------------------------
+      function t(key, vars = {}) {
+        let str = (I18N[state.lang] && I18N[state.lang][key]) || I18N.en[key] || key;
+        Object.keys(vars).forEach((k) => {
+          str = str.replace(`{${k}}`, vars[k]);
+        });
+        return str;
+      }
+
+      function toLocalizedNumber(num) {
+        if (state.lang !== 'bn') return String(num);
+        const bnDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+        return String(num).replace(/\d/g, (d) => bnDigits[Number(d)]);
+      }
+
+      function applyTranslations() {
+        document.documentElement.lang = state.lang === 'bn' ? 'bn' : 'en';
+        document.querySelectorAll('[data-i18n]').forEach((node) => {
+          const key = node.getAttribute('data-i18n');
+          if (key) node.textContent = t(key);
+        });
+        el.langToggleBtn.textContent = t('langToggle');
+        el.messageInput.placeholder = t('inputPlaceholder');
+        el.onlineCountText.textContent = `${toLocalizedNumber(state.onlineCount)} ${t('onlineSuffix')}`;
+        el.chatStatusLabel.textContent = state.chatActive ? t('strangerLabel') : t('disconnectedLabel');
+        el.chatEndedSummary.textContent = t('endedPrompt');
+      }
+
+      function showToast(message) {
+        el.toastBanner.textContent = message;
+        el.toastBanner.classList.remove('opacity-0');
+        el.toastBanner.classList.add('opacity-100');
+        clearTimeout(showToast._timer);
+        showToast._timer = setTimeout(() => {
+          el.toastBanner.classList.remove('opacity-100');
+          el.toastBanner.classList.add('opacity-0');
+        }, 2800);
+      }
+
+      function updateSoundUI() {
+        el.soundToggleBtn.setAttribute('aria-pressed', String(state.soundEnabled));
+        el.soundOnIcon.classList.toggle('hidden', !state.soundEnabled);
+        el.soundOffIcon.classList.toggle('hidden', state.soundEnabled);
+      }
+
+      // Initialize Web Audio Context safely on user gesture
+      function unlockAudio() {
+        try {
+          if (!state.audioCtx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) state.audioCtx = new AudioCtx();
+          }
+          if (state.audioCtx && state.audioCtx.state === 'suspended') {
+            state.audioCtx.resume();
+          }
+        } catch (_) {}
+      }
+
+      // Synthesize a gentle, crisp notification chime using Web Audio API
+      function playNotificationSound(type = 'message') {
+        if (!state.soundEnabled) return;
+        try {
+          unlockAudio();
+          const ctx = state.audioCtx;
+          if (!ctx) return;
+
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+
+          osc.type = 'sine';
+          if (type === 'match') {
+            osc.frequency.setValueAtTime(523.25, now); // C5
+            osc.frequency.setValueAtTime(659.25, now + 0.09); // E5
+          } else {
+            osc.frequency.setValueAtTime(680, now);
+            osc.frequency.exponentialRampToValueAtTime(860, now + 0.07);
+          }
+
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.exponentialRampToValueAtTime(0.08, now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.24);
+        } catch (_) {}
+      }
+
+      // Browser tab title alert when user receives a message/match in background
+      function triggerTitleAlert() {
+        if (!document.hidden) return;
+        state.unreadCount += 1;
+        clearInterval(state.titleBlinkTimer);
+        let showUnread = true;
+        const update = () => {
+          document.title = showUnread
+            ? `(${state.unreadCount}) New message — FCUB Strangers`
+            : 'FCUB Strangers';
+          showUnread = !showUnread;
+        };
+        update();
+        state.titleBlinkTimer = setInterval(update, 1200);
+      }
+
+      function clearTitleAlert() {
+        state.unreadCount = 0;
+        clearInterval(state.titleBlinkTimer);
+        state.titleBlinkTimer = null;
+        document.title = 'FCUB Strangers';
+      }
+
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) clearTitleAlert();
+      });
+      window.addEventListener('focus', clearTitleAlert);
+
+      // ---------------------------------------------------------------------
+      // View Switching & Chat Rendering
+      // ---------------------------------------------------------------------
+      function switchView(target) {
+        state.view = target;
+        el.lobbyView.classList.toggle('hidden', target !== 'lobby');
+        el.waitingView.classList.toggle('hidden', target !== 'waiting');
+        el.chatView.classList.toggle('hidden', target !== 'chat');
+      }
+
+      function setChatActiveState(isActive) {
+        state.chatActive = isActive;
+        el.chatForm.classList.toggle('hidden', !isActive);
+        el.chatEndedBar.classList.toggle('hidden', isActive);
+        el.reportBtn.disabled = !isActive;
+        el.chatStatusDot.className = isActive
+          ? 'w-2 h-2 rounded-full bg-teal-600 dark:bg-teal-400 shrink-0'
+          : 'w-2 h-2 rounded-full bg-slate-400 dark:bg-slate-600 shrink-0';
+        el.chatStatusLabel.textContent = isActive ? t('strangerLabel') : t('disconnectedLabel');
+        if (!isActive) {
+          el.typingRow.classList.add('hidden');
+        }
+      }
+
+      function scrollToBottom() {
+        requestAnimationFrame(() => {
+          el.chatMessages.scrollTop = el.chatMessages.scrollHeight;
+        });
+      }
+
+      function formatTime(ts) {
+        return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      }
+
+      function appendSystemMessage(text) {
+        state.messages.push({ type: 'system', text, timestamp: Date.now() });
+
+        const row = document.createElement('div');
+        row.className = 'flex justify-center py-1';
+        const pill = document.createElement('p');
+        pill.className =
+          'max-w-lg text-center text-xs text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800/70 px-3.5 py-1.5 rounded-xl leading-relaxed';
+        pill.textContent = text; // safe text binding
+        row.appendChild(pill);
+        el.chatMessages.appendChild(row);
+        scrollToBottom();
+      }
+
+      function appendChatBubble({ text, isSelf, wasMasked, timestamp }) {
+        state.messages.push({
+          type: 'chat',
+          text,
+          isSelf,
+          wasMasked,
+          timestamp,
+        });
+
+        const wrapper = document.createElement('div');
+        wrapper.className = `flex flex-col ${isSelf ? 'items-end' : 'items-start'} gap-1`;
+
+        const bubble = document.createElement('div');
+        bubble.className = isSelf
+          ? 'max-w-[82%] sm:max-w-[70%] px-4 py-2.5 rounded-2xl rounded-br-sm bg-teal-700 dark:bg-teal-600 text-white text-sm sm:text-[15px] leading-relaxed break-words whitespace-pre-wrap shadow-xs'
+          : 'max-w-[82%] sm:max-w-[70%] px-4 py-2.5 rounded-2xl rounded-bl-sm bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm sm:text-[15px] leading-relaxed break-words whitespace-pre-wrap border border-slate-200/70 dark:border-slate-700/70';
+        bubble.textContent = text; // safe textContent prevents XSS
+        wrapper.appendChild(bubble);
+
+        const meta = document.createElement('div');
+        meta.className = 'flex items-center gap-1.5 px-1 text-[11px] text-slate-400 dark:text-slate-500';
+        const timeSpan = document.createElement('span');
+        timeSpan.textContent = formatTime(timestamp);
+        meta.appendChild(timeSpan);
+
+        if (wasMasked) {
+          const sep = document.createElement('span');
+          sep.textContent = '·';
+          const maskNote = document.createElement('span');
+          maskNote.className = 'text-amber-600 dark:text-amber-400';
+          maskNote.textContent = t('maskedHint');
+          meta.appendChild(sep);
+          meta.appendChild(maskNote);
+        }
+
+        wrapper.appendChild(meta);
+        el.chatMessages.appendChild(wrapper);
+        scrollToBottom();
+      }
+
+      // ---------------------------------------------------------------------
+      // Export Chat as PNG with 'FCUB Strangers' Watermark (html2canvas)
+      // ---------------------------------------------------------------------
+      async function exportChatAsImage() {
+        const chatOnly = state.messages.filter((m) => m.type === 'chat' || m.type === 'system');
+        if (chatOnly.length === 0 || !state.messages.some((m) => m.type === 'chat')) {
+          showToast(t('emptyExportToast'));
+          return;
+        }
+        if (typeof window.html2canvas !== 'function') {
+          showToast(t('exportErrorToast'));
+          return;
+        }
+
+        const isDark = document.documentElement.classList.contains('dark');
+        el.saveImageBtn.disabled = true;
+
+        // Build an isolated off-screen export canvas so long scrolled chats export completely
+        const exportContainer = document.createElement('div');
+        exportContainer.style.position = 'fixed';
+        exportContainer.style.left = '-99999px';
+        exportContainer.style.top = '0';
+        exportContainer.style.width = '640px';
+        exportContainer.style.padding = '28px';
+        exportContainer.style.fontFamily = '"Plus Jakarta Sans", "Hind Siliguri", sans-serif';
+        exportContainer.style.backgroundColor = isDark ? '#0f172a' : '#ffffff';
+        exportContainer.style.color = isDark ? '#f1f5f9' : '#0f172a';
+        exportContainer.style.boxSizing = 'border-box';
+
+        // Header bar inside exported PNG
+        const header = document.createElement('div');
+        header.style.display = 'flex';
+        header.style.justifyContent = 'space-between';
+        header.style.alignItems = 'center';
+        header.style.paddingBottom = '16px';
+        header.style.marginBottom = '18px';
+        header.style.borderBottom = isDark ? '1px solid #1e293b' : '1px solid #e2e8f0';
+
+        const brand = document.createElement('div');
+        brand.style.fontSize = '18px';
+        brand.style.fontWeight = '700';
+        brand.style.color = isDark ? '#2dd4bf' : '#0f766e';
+        brand.textContent = 'FCUB Strangers';
+
+        const tagInfo = document.createElement('div');
+        tagInfo.style.fontSize = '12px';
+        tagInfo.style.color = isDark ? '#94a3b8' : '#64748b';
+        tagInfo.textContent = new Date().toLocaleDateString();
+
+        header.appendChild(brand);
+        header.appendChild(tagInfo);
+        exportContainer.appendChild(header);
+
+        // Render chat messages cleanly inside the export card
+        const body = document.createElement('div');
+        body.style.display = 'flex';
+        body.style.flexDirection = 'column';
+        body.style.gap = '10px';
+        body.style.position = 'relative';
+
+        state.messages.forEach((msg) => {
+          if (msg.type === 'system') {
+            const sys = document.createElement('div');
+            sys.style.textAlign = 'center';
+            sys.style.fontSize = '11px';
+            sys.style.color = isDark ? '#94a3b8' : '#64748b';
+            sys.style.padding = '4px 10px';
+            sys.textContent = msg.text;
+            body.appendChild(sys);
+            return;
+          }
+
+          const row = document.createElement('div');
+          row.style.display = 'flex';
+          row.style.flexDirection = 'column';
+          row.style.alignItems = msg.isSelf ? 'flex-end' : 'flex-start';
+
+          const bubble = document.createElement('div');
+          bubble.style.maxWidth = '78%';
+          bubble.style.padding = '10px 14px';
+          bubble.style.borderRadius = '14px';
+          bubble.style.fontSize = '14px';
+          bubble.style.lineHeight = '1.5';
+          bubble.style.whiteSpace = 'pre-wrap';
+          bubble.style.wordBreak = 'break-word';
+          if (msg.isSelf) {
+            bubble.style.backgroundColor = isDark ? '#0d9488' : '#0f766e';
+            bubble.style.color = '#ffffff';
+          } else {
+            bubble.style.backgroundColor = isDark ? '#1e293b' : '#f1f5f9';
+            bubble.style.color = isDark ? '#f1f5f9' : '#0f172a';
+          }
+          bubble.textContent = msg.text;
+
+          const time = document.createElement('div');
+          time.style.fontSize = '10px';
+          time.style.marginTop = '3px';
+          time.style.color = isDark ? '#64748b' : '#94a3b8';
+          time.textContent = `${msg.isSelf ? t('youLabel') : t('strangerLabel')} · ${formatTime(msg.timestamp)}`;
+
+          row.appendChild(bubble);
+          row.appendChild(time);
+          body.appendChild(row);
+        });
+
+        exportContainer.appendChild(body);
+
+        // Watermark footer
+        const footer = document.createElement('div');
+        footer.style.display = 'flex';
+        footer.style.justifyContent = 'space-between';
+        footer.style.alignItems = 'center';
+        footer.style.marginTop = '22px';
+        footer.style.paddingTop = '14px';
+        footer.style.borderTop = isDark ? '1px solid #1e293b' : '1px solid #e2e8f0';
+        footer.style.fontSize = '11px';
+        footer.style.color = isDark ? '#64748b' : '#94a3b8';
+
+        const wmLeft = document.createElement('span');
+        wmLeft.style.fontWeight = '600';
+        wmLeft.textContent = 'FCUB Strangers · Anonymous Campus Chat';
+        const wmRight = document.createElement('span');
+        wmRight.textContent = 'fcub-strangers';
+
+        footer.appendChild(wmLeft);
+        footer.appendChild(wmRight);
+        exportContainer.appendChild(footer);
+
+        document.body.appendChild(exportContainer);
+
+        try {
+          const canvas = await window.html2canvas(exportContainer, {
+            scale: 2,
+            useCORS: true,
+            backgroundColor: isDark ? '#0f172a' : '#ffffff',
+          });
+          const link = document.createElement('a');
+          link.download = `fcub-strangers-${Date.now()}.png`;
+          link.href = canvas.toDataURL('image/png');
+          link.click();
+          showToast(t('savedToast'));
+        } catch (err) {
+          console.error('Export error:', err);
+          showToast(t('exportErrorToast'));
+        } finally {
+          document.body.removeChild(exportContainer);
+          el.saveImageBtn.disabled = false;
+        }
+      }
+
+      // ---------------------------------------------------------------------
+      // Socket.io Event Listeners
+      // ---------------------------------------------------------------------
+      socket.on('online:count', (payload) => {
+        state.onlineCount = Number(payload && payload.count) || 0;
+        el.onlineCountText.textContent = `${toLocalizedNumber(state.onlineCount)} ${t('onlineSuffix')}`;
+      });
+
+      socket.on('queue:waiting', () => {
+        switchView('waiting');
+      });
+
+      socket.on('queue:left', () => {
+        switchView('lobby');
+      });
+
+      socket.on('chat:matched', () => {
+        state.messages = [];
+        el.chatMessages.innerHTML = '';
+        setChatActiveState(true);
+        switchView('chat');
+
+        appendSystemMessage(t('matchedSysMsg'));
+        playNotificationSound('match');
+        triggerTitleAlert();
+        el.messageInput.focus();
+      });
+
+      socket.on('chat:message', (payload) => {
+        if (!payload) return;
+        appendChatBubble({
+          text: payload.text,
+          isSelf: Boolean(payload.isSelf),
+          wasMasked: Boolean(payload.wasMasked),
+          timestamp: payload.timestamp || Date.now(),
+        });
+
+        if (!payload.isSelf) {
+          el.typingRow.classList.add('hidden');
+          playNotificationSound('message');
+          triggerTitleAlert();
+        }
+      });
+
+      socket.on('chat:typing', (payload) => {
+        if (!state.chatActive) return;
+        const typing = Boolean(payload && payload.isTyping);
+        el.typingRow.classList.toggle('hidden', !typing);
+        clearTimeout(state.partnerTypingTimer);
+        if (typing) {
+          state.partnerTypingTimer = setTimeout(() => {
+            el.typingRow.classList.add('hidden');
+          }, 4000);
+        }
+      });
+
+      socket.on('chat:ended', (payload) => {
+        const reason = payload && payload.reason;
+        setChatActiveState(false);
+
+        if (reason === 'partner_left') {
+          appendSystemMessage(t('partnerLeftSysMsg'));
+        } else if (reason === 'partner_disconnected') {
+          appendSystemMessage(t('partnerDisconnectedSysMsg'));
+        } else if (reason === 'self_left') {
+          appendSystemMessage(t('selfLeftSysMsg'));
+        } else if (reason === 'self_skipped') {
+          appendSystemMessage(t('selfSkippedSysMsg'));
+        } else if (reason === 'reported') {
+          appendSystemMessage(
+            t('reportedSysMsg', { id: (payload && payload.reportId ? payload.reportId.slice(0, 8) : 'logged') })
+          );
+        }
+      });
+
+      socket.on('chat:error', (payload) => {
+        if (payload && payload.message) {
+          showToast(payload.message);
+        }
+      });
+
+      socket.on('disconnect', () => {
+        if (state.view === 'chat' && state.chatActive) {
+          showToast(t('reconnectingToast'));
+        }
+      });
+
+      // ---------------------------------------------------------------------
+      // UI Event Handlers
+      // ---------------------------------------------------------------------
+      el.startChatBtn.addEventListener('click', () => {
+        unlockAudio();
+        socket.emit('queue:join', { tag: 'Any' });
+      });
+
+      el.cancelQueueBtn.addEventListener('click', () => {
+        socket.emit('queue:leave');
+      });
+
+      el.nextBtn.addEventListener('click', () => {
+        unlockAudio();
+        socket.emit('chat:next', { tag: 'Any', autoRequeue: true });
+      });
+
+      el.findNewBtn.addEventListener('click', () => {
+        unlockAudio();
+        socket.emit('queue:join', { tag: 'Any' });
+      });
+
+      el.backToLobbyBtn.addEventListener('click', () => {
+        switchView('lobby');
+      });
+
+      el.stopChatBtn.addEventListener('click', () => {
+        socket.emit('chat:stop');
+      });
+
+      // Auto-resize composer textarea & emit typing indicator
+      function sendCurrentMessage() {
+        if (!state.chatActive) return;
+        const text = el.messageInput.value.trim();
+        if (!text) return;
+
+        socket.emit('chat:message', { text });
+        el.messageInput.value = '';
+        el.messageInput.style.height = 'auto';
+
+        if (state.isTypingLocal) {
+          state.isTypingLocal = false;
+          socket.emit('chat:typing', { isTyping: false });
+        }
+        clearTimeout(state.typingEmitTimer);
+      }
+
+      el.chatForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        sendCurrentMessage();
+      });
+
+      el.messageInput.addEventListener('input', () => {
+        el.messageInput.style.height = 'auto';
+        el.messageInput.style.height = Math.min(el.messageInput.scrollHeight, 128) + 'px';
+
+        if (!state.chatActive) return;
+        const hasText = el.messageInput.value.trim().length > 0;
+
+        if (hasText && !state.isTypingLocal) {
+          state.isTypingLocal = true;
+          socket.emit('chat:typing', { isTyping: true });
+        }
+
+        clearTimeout(state.typingEmitTimer);
+        if (hasText) {
+          state.typingEmitTimer = setTimeout(() => {
+            state.isTypingLocal = false;
+            socket.emit('chat:typing', { isTyping: false });
+          }, 1800);
+        } else if (state.isTypingLocal) {
+          state.isTypingLocal = false;
+          socket.emit('chat:typing', { isTyping: false });
+        }
+      });
+
+      // Enter sends message; Shift+Enter adds newline; guard against Bangla IME composition
+      el.messageInput.addEventListener('keydown', (e) => {
+        if (e.isComposing || e.keyCode === 229) return;
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          sendCurrentMessage();
+        }
+      });
+
+      // Save Chat as PNG
+      el.saveImageBtn.addEventListener('click', exportChatAsImage);
+
+      // Report & Block Modal Controls
+      el.reportBtn.addEventListener('click', () => {
+        if (!state.chatActive) return;
+        el.reportModal.classList.remove('hidden');
+      });
+
+      el.cancelReportBtn.addEventListener('click', () => {
+        el.reportModal.classList.add('hidden');
+      });
+
+      el.reportModal.addEventListener('click', (e) => {
+        if (e.target === el.reportModal) {
+          el.reportModal.classList.add('hidden');
+        }
+      });
+
+      el.confirmReportBtn.addEventListener('click', () => {
+        el.reportModal.classList.add('hidden');
+        socket.emit('chat:report', { reason: el.reportReasonSelect.value });
+      });
+
+      // Header Toggles: Theme, Sound, Language
+      el.themeToggleBtn.addEventListener('click', () => {
+        const isDark = document.documentElement.classList.toggle('dark');
+        try {
+          localStorage.setItem('fcub_theme', isDark ? 'dark' : 'light');
+        } catch (_) {}
+      });
+
+      el.soundToggleBtn.addEventListener('click', () => {
+        state.soundEnabled = !state.soundEnabled;
+        try {
+          localStorage.setItem('fcub_sound', String(state.soundEnabled));
+        } catch (_) {}
+        updateSoundUI();
+        if (state.soundEnabled) playNotificationSound('message');
+      });
+
+      el.langToggleBtn.addEventListener('click', () => {
+        state.lang = state.lang === 'en' ? 'bn' : 'en';
+        try {
+          localStorage.setItem('fcub_lang', state.lang);
+        } catch (_) {}
+        applyTranslations();
+      });
+
+      // Initial UI bootstrap
+      updateSoundUI();
+      applyTranslations();
+    })();
+  </script>
+</body>
+</html>
